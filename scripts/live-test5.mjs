@@ -1,0 +1,12 @@
+import { makeAtlassian } from '../src/services/atlassian.js';
+import { publish } from '../src/app.js';
+const site = 'https://one-atlas-sgft.atlassian.net';
+const auth = 'Basic ' + Buffer.from(`${process.env.FORGE_EMAIL}:${process.env.FORGE_API_TOKEN}`).toString('base64');
+const route = (s, ...v) => s.reduce((a, x, i) => a + x + (i < v.length ? encodeURIComponent(v[i]) : ''), '');
+const call = (p, i = {}) => fetch(site + p, { ...i, headers: { Authorization: auth, ...(i.headers || {}) } });
+const me = await (await call('/rest/api/3/myself')).json();
+const atl = makeAtlassian({ route, site, accountId: me.accountId, context: 'jira', jira: { user: call, app: call }, confluence: { user: call, app: call } });
+const r = await publish(atl, { type: 'issue', key: 'MC-63' }, { spaceId: 'MAR' });
+console.log(r.published, r.title, r.url);
+const links = await (await call('/rest/api/3/issue/MC-63/remotelink')).json();
+for (const l of links) console.log(l.id, l.globalId, '|', l.object.title);

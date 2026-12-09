@@ -1,3 +1,4 @@
+import { linkTitle } from '../src/services/atlassian.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeSite, memoryStore } from './fake-site.js';
@@ -123,4 +124,20 @@ test('a failed write surfaces the product reason', async () => {
     : orig(path, init));
   const atl = makeAtlassian(site.client);
   await assert.rejects(() => publish(atl, { type: 'issue', key: 'MKT-42' }, { spaceId: 'MKT' }), (e) => e.status === 400 && e.reason === 'Body is too large' && /Body is too large/.test(e.message));
+});
+
+test('the web link title does not double the "Sourced brief:" prefix', () => {
+  assert.equal(linkTitle('Sourced brief: Launch EU pricing page (Dec 9, 2026) at 15:19 UTC'), 'Sourced brief: Launch EU pricing page (Dec 9, 2026) at 15:19 UTC');
+  assert.equal(linkTitle('Launch plan'), 'Sourced brief: Launch plan');
+});
+
+test('publishing from Jira adds a web link to the issue whose title has one "Sourced brief:" prefix', async () => {
+  const site = fakeSite();
+  const atl = makeAtlassian(site.client);
+  const r = await publish(atl, { type: 'issue', key: 'MKT-42' }, { spaceId: 'MKT' });
+  assert.equal(r.published, true);
+  assert.equal(site.created.remoteLinks.length, 1);
+  const t = site.created.remoteLinks[0].object.title;
+  assert.equal(t, site.created.pages[0].title);
+  assert.equal((t.match(/Sourced brief:/g) || []).length, 1);
 });

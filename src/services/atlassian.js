@@ -40,6 +40,12 @@ async function json(res, what) {
  *   site,                          // https://your-site.atlassian.net
  * }
  */
+/** Title for the web link on the issue. The page title usually starts with "Sourced brief:" already, so do not add it twice. */
+export function linkTitle(title) {
+  const t = String(title || '').trim();
+  return /^sourced brief\b/i.test(t) ? t : `Sourced brief: ${t}`;
+}
+
 export function makeAtlassian(client) {
   const { route } = client;
 
@@ -214,7 +220,7 @@ export function makeAtlassian(client) {
       await client.jira.user(route`/rest/api/3/issue/${key}/remotelink`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ globalId: `brief-factory-${page.id}`, object: { url: page.url, title: `Sourced brief: ${page.title}` } }),
+        body: JSON.stringify({ globalId: `brief-factory-${page.id}`, object: { url: page.url, title: linkTitle(page.title) } }),
       });
     } catch { /* the page exists either way */ }
   }
