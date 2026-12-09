@@ -142,3 +142,12 @@ test('generated text never uses em dashes', () => {
   const md = toMarkdown(buildIssueBrief(issueBundle)) + toMarkdown(buildPageBrief(pageInput));
   assert.ok(!md.includes('\u2014'));
 });
+
+test('an unassigned issue still produces a fully verified brief, and short uncited claims are caught', () => {
+  const b = { ...issueBundle, issue: { ...issueBundle.issue, fields: { ...issueBundle.issue.fields, assignee: null } } };
+  const brief = buildIssueBrief(b);
+  const v = verifyDraft(toMarkdown(brief), brief.cards);
+  assert.equal(v.coverage, 100, JSON.stringify(v.results.filter((r) => r.status !== 'verified')));
+  assert.ok(section(brief, 'blockers').lines.some((l) => l.flags.includes('no-owner')));
+  assert.equal(verifySentence('The launch is on track.', indexCards(brief.cards)).status, 'unsupported');
+});

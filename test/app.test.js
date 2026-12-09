@@ -26,10 +26,12 @@ test('the second brief reports what changed', async () => {
   const site = fakeSite();
   const atl = makeAtlassian(site.client);
   const store = memoryStore();
-  const first = await getBrief(atl, { type: 'issue', key: 'MKT-42' }, { store });
+  const first = await getBrief(atl, { type: 'issue', key: 'MKT-42' }, { store, userId: 'priya' });
   assert.equal(first.changes, null);
-  const again = await getBrief(atl, { type: 'issue', key: 'MKT-42' }, { store });
+  const again = await getBrief(atl, { type: 'issue', key: 'MKT-42' }, { store, userId: 'priya' });
   assert.deepEqual(again.changes.added, []);
+  const other = await getBrief(atl, { type: 'issue', key: 'MKT-42' }, { store, userId: 'someone-else' });
+  assert.equal(other.changes, null, 'snapshots are never shared between users');
 });
 
 test('verify works against freshly fetched evidence', async () => {

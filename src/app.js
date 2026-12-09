@@ -29,11 +29,12 @@ async function build(atl, subject) {
 }
 
 /** Build a brief, compare it with the last one and remember it. */
-export async function getBrief(atl, subject, { store } = {}) {
+export async function getBrief(atl, subject, { store, userId } = {}) {
   const brief = await build(atl, subject);
-  const key = `snap:${subject.type}:${subject.key || subject.id}`;
+  // Snapshots are per user: a brief can contain text from pages only some people may read.
+  const key = `snap:${userId}:${subject.type}:${subject.key || subject.id}`;
   let changes = null;
-  if (store) {
+  if (store && userId) {
     const prev = await store.get(key);
     const snap = snapshotOf(brief);
     changes = diffSnapshots(prev, snap);

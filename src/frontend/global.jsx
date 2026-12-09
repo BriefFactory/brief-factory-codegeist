@@ -7,7 +7,7 @@ function Start() {
   const [project, setProject] = useState(null);
   const [busy, setBusy] = useState(false);
   const [res, setRes] = useState(null);
-  useEffect(() => { invoke('listProjects').then((r) => setProjects(r.ok ? r.projects : [])); }, []);
+  useEffect(() => { invoke('listProjects', {}).then((r) => setProjects(r.ok ? r.projects : [])); }, []);
   const seed = async () => {
     setBusy(true);
     setRes(await invoke('seedDemo', { projectKey: project?.value }));

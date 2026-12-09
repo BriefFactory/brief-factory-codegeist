@@ -38,7 +38,7 @@ const safe = (fn) => async (req) => {
 resolver.define('getBrief', safe(async (req) => {
   const { atl, ctx } = await uiSetup(req);
   const subject = resolveSubject(req.payload || {}, ctx);
-  const { brief, markdown, changes } = await getBrief(atl, subject, { store });
+  const { brief, markdown, changes } = await getBrief(atl, subject, { store, userId: ctx.accountId });
   const { cards, ...view } = brief;
   return { brief: view, evidence: evidenceView(brief, 400), markdown, changes };
 }));
@@ -80,7 +80,7 @@ async function actionSetup(payload, context) {
   const product = payload?.context?.confluence ? 'confluence' : 'jira';
   // accountId always comes from the Forge context, never from the model's inputs.
   const { atl } = await atlassianFor({ accountId: context?.principal?.accountId || context?.accountId, site, context: product });
-  return { atl, subject: resolveSubject(payload || {}, payload?.context || {}) };
+  return { atl, userId: context?.principal?.accountId || context?.accountId, subject: resolveSubject(payload || {}, payload?.context || {}) };
 }
 
 const action = (fn) => async (payload, context) => {
@@ -92,8 +92,8 @@ const action = (fn) => async (payload, context) => {
 };
 
 export const getSourcedBrief = action(async (payload, context) => {
-  const { atl, subject } = await actionSetup(payload, context);
-  const { brief, markdown, changes } = await getBrief(atl, subject, { store });
+  const { atl, subject, userId } = await actionSetup(payload, context);
+  const { brief, markdown, changes } = await getBrief(atl, subject, { store, userId });
   return {
     subject: brief.subject,
     flags: brief.flags,

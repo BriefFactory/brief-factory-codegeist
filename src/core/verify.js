@@ -53,7 +53,7 @@ function isStructural(sentence) {
   if (citationsIn(sentence).length) return false;
   const plain = stripCitations(sentence);
   if (/^generated .* by brief factory/i.test(plain)) return true;
-  return contentWords(plain).length < 3 && !extractNumbers(plain).length && !/"/.test(plain);
+  return contentWords(plain).length < 2 && !extractNumbers(plain).length && !/"/.test(plain);
 }
 
 /**

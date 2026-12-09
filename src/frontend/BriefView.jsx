@@ -140,7 +140,7 @@ function PublishTab({ markdown, product }) {
   const [space, setSpace] = useState(null);
   const [busy, setBusy] = useState(false);
   const [res, setRes] = useState(null);
-  useEffect(() => { invoke('listSpaces').then((r) => setSpaces(r.ok ? r.spaces : [])); }, []);
+  useEffect(() => { invoke('listSpaces', {}).then((r) => setSpaces(r.ok ? r.spaces : [])); }, []);
   const go = async (target) => {
     setBusy(true);
     setRes(await invoke('publish', { target, spaceId: space?.value }));

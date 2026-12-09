@@ -9,7 +9,7 @@ export const RISK_RE = /\b(block(?:ed|er|ing)?|risk|concern(?:ed)?|waiting (?:on
 export const ACTION_RE = /\b(next step|action item|todo|to do|i'll|i will|we'll|we need to|please|follow up|by (?:mon|tue|wed|thu|fri|sat|sun|eod|end of)\w*|owner:)\b/i;
 export const DONE_WORDS_RE = /\b(done|complete(?:d)?|shipped|live|released|finished|resolved|closed)\b/i;
 
-const SECTION_ORDER = ['snapshot', 'goal', 'decisions', 'blockers', 'questions', 'next', 'changes', 'pages', 'drift'];
+const SECTION_ORDER = ['snapshot', 'drift', 'goal', 'decisions', 'blockers', 'questions', 'next', 'changes', 'pages'];
 export const SECTION_TITLES = {
   snapshot: 'Snapshot',
   goal: 'Goal',
@@ -103,7 +103,7 @@ export function buildIssueBrief(bundle) {
   const snap = [];
   if (status) snap.push({ text: `${key} "${f.summary}" is ${status.meta.status}.`, cites: ['F-summary', 'F-status'], flags: [] });
   const asg = byId.get('F-assignee');
-  if (asg) snap.push({ text: asg.meta.assignee ? `Owner: ${asg.meta.assignee}.` : 'Nobody owns this yet.', cites: ['F-assignee'], flags: asg.meta.assignee ? [] : ['no-owner'] });
+  if (asg) snap.push({ text: asg.meta.assignee ? `Owner: ${asg.meta.assignee}.` : `${key} has no assignee.`, cites: ['F-assignee'], flags: asg.meta.assignee ? [] : ['no-owner'] });
   if (byId.get('F-priority')) snap.push({ text: `Priority: ${byId.get('F-priority').meta.priority}.`, cites: ['F-priority'], flags: [] });
   const due = byId.get('F-due');
   if (due) {
@@ -140,7 +140,7 @@ export function buildIssueBrief(bundle) {
     }
   }
   if (due && snap.at(-1)?.flags.includes('overdue')) s.blockers.push({ text: `Past its due date of ${humanDate(due.meta.due)}.`, cites: ['F-due', 'F-status'], flags: ['overdue'] });
-  if (asg && !asg.meta.assignee && status?.meta.category !== 'done') s.blockers.push({ text: 'No owner is assigned.', cites: ['F-assignee'], flags: ['no-owner'] });
+  if (asg && !asg.meta.assignee && status?.meta.category !== 'done') s.blockers.push({ text: `${key} has no assignee.`, cites: ['F-assignee'], flags: ['no-owner'] });
   for (const c of cards.filter((x) => ['comment', 'description', 'page'].includes(x.kind) && RISK_RE.test(x.text) && !decisionCards.includes(x))) {
     s.blockers.push(quoteLine(c, ['risk']));
   }

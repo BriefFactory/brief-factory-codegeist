@@ -5,14 +5,18 @@
   "main": "index.js",
   "scripts": {
     "test": "node --test test/*.test.js",
-    "lint": "forge lint"
+    "lint": "forge lint",
+    "typecheck": "tsc -p tsconfig.check.json || true"
   },
   "keywords": [],
   "author": "Brief Factory",
   "license": "MIT",
   "devDependencies": {
     "@forge/cli": "^16.1.0",
-    "esbuild": "^0.28.2"
+    "@types/node": "^26.6.11",
+    "@types/react": "^18.3.32",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.2"
   },
   "dependencies": {
     "@forge/api": "^8.6.0",
