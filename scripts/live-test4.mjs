@@ -1,0 +1,15 @@
+import { makeAtlassian } from '/workspace/codegeist/app/src/services/atlassian.js';
+import { getBrief } from '/workspace/codegeist/app/src/app.js';
+import { linkCitations } from '/workspace/codegeist/app/src/core/evidence.js';
+const site='https://one-atlas-sgft.atlassian.net';
+const auth='Basic '+Buffer.from(`${process.env.FORGE_EMAIL}:${process.env.FORGE_API_TOKEN}`).toString('base64');
+const route=(s,...v)=>s.reduce((a,x,i)=>a+x+(i<v.length?encodeURIComponent(v[i]):''),'');
+const call=(p,i={})=>fetch(site+p,{...i,headers:{Authorization:auth,...(i.headers||{})}});
+const me=await (await call('/rest/api/3/myself')).json();
+const atl=makeAtlassian({route,site,accountId:me.accountId,context:'jira',jira:{user:call,app:call},confluence:{user:call,app:call}});
+const m=new Map(); const store={get:async k=>m.get(k),set:async(k,v)=>m.set(k,v)};
+const a=await getBrief(atl,{type:'issue',key:'MC-63'},{store,userId:'u'});
+const b=await getBrief(atl,{type:'issue',key:'MC-63'},{store,userId:'u'});
+console.log('first changes:',a.changes,'second:',JSON.stringify({added:b.changes.added,removed:b.changes.removed,nowReplaced:b.changes.nowReplaced}));
+const dec=a.brief.sections.find(x=>x.key==='replaced').lines[0];
+console.log(linkCitations(`${dec.text} [${dec.cites.join(', ')}]`,a.brief.cards));

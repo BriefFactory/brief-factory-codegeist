@@ -57,9 +57,10 @@ function BriefTab({ data }) {
   const { brief, changes } = data;
   return (
     <Stack space="space.200">
-      {changes && (changes.added.length || changes.removed.length) ? (
+      {changes && (changes.added.length || changes.removed.length || (changes.nowReplaced || []).length) ? (
         <SectionMessage appearance="information" title={`Since your last brief (${new Date(changes.since).toLocaleDateString()})`}>
           {changes.added.slice(0, 5).map((l, i) => <Text key={`a${i}`}>{`New: ${l.text}`}</Text>)}
+          {(changes.nowReplaced || []).slice(0, 3).map((l, i) => <Text key={`n${i}`}>{`Now replaced: ${l.text.replace(/^No longer current:\s*/i, '')}`}</Text>)}
           {changes.removed.slice(0, 3).map((l, i) => <Text key={`r${i}`}>{`Gone: ${l.text}`}</Text>)}
         </SectionMessage>
       ) : null}
@@ -163,7 +164,7 @@ function PublishTab({ markdown, product }) {
       </ButtonGroup>
       {res ? (
         res.ok && res.published
-          ? <SectionMessage appearance="success" title="Published"><Link href={res.url} openNewTab>Open it</Link></SectionMessage>
+          ? <SectionMessage appearance="success" title="Published"><Link href={res.url} openNewTab>{res.title || 'Open it'}</Link></SectionMessage>
           : <SectionMessage appearance="error" title="Not published"><Text>{res.error || res.message}</Text></SectionMessage>
       ) : null}
       <Heading size="xxsmall">Markdown with citations, for any other tool</Heading>

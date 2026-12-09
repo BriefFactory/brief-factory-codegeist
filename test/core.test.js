@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { issueBundle, pageInput } from './fixtures/issue.js';
 import { buildIssueBrief, buildPageBrief, toMarkdown, toStorage, snapshotOf, diffSnapshots } from '../src/core/brief.js';
 import { verifyDraft, verifySentence, draftClaims } from '../src/core/verify.js';
-import { issueEvidence, citationsIn, stripCitations, findIssueKeys, indexCards, isOwnBrief } from '../src/core/evidence.js';
+import { linkCitations, unlinkCitations, issueEvidence, citationsIn, stripCitations, findIssueKeys, indexCards, isOwnBrief } from '../src/core/evidence.js';
+import { draftToStorage } from '../src/core/render.js';
 import { adfToBlocks, splitSentences, extractNumbers, normalize } from '../src/core/text.js';
 
 const section = (brief, key) => brief.sections.find((s) => s.key === key);
@@ -188,4 +189,37 @@ test('own published briefs are recognised', () => {
   assert.equal(isOwnBrief({ title: 'Sourced brief: Launch EU pricing page (Dec 9, 2026)', blocks: [] }), true);
   assert.equal(isOwnBrief({ title: 'Notes', blocks: [{ text: 'Sourced brief published with Brief Factory from X. Every line links to its source.' }] }), true);
   assert.equal(isOwnBrief({ title: 'Q1 campaign status', blocks: [{ text: 'Hello' }] }), false);
+});
+
+test('a decision that is still current is never reported as gone, and a newly replaced one says so', () => {
+  const slice = (n) => buildIssueBrief({ ...issueBundle, issue: { ...issueBundle.issue, fields: { ...issueBundle.issue.fields, comment: { comments: issueBundle.issue.fields.comment.comments.slice(0, n) } } } });
+  const full = buildIssueBrief(issueBundle);
+  const same = diffSnapshots(snapshotOf(full), snapshotOf(buildIssueBrief(issueBundle)));
+  assert.deepEqual([same.added, same.removed, same.nowReplaced], [[], [], []]);
+  for (let n = 1; n < issueBundle.issue.fields.comment.comments.length; n++) {
+    const d = diffSnapshots(snapshotOf(slice(n)), snapshotOf(full));
+    const text = [...d.added, ...d.removed, ...d.nowReplaced].map((l) => l.text).join('\n');
+    assert.ok(!text.includes('""'), 'no doubled quotes in the change list');
+    assert.ok(!d.removed.some((l) => /20% discount/.test(l.text)), 'a current decision is not gone');
+  }
+  const d = diffSnapshots(snapshotOf(slice(2)), snapshotOf(full));
+  assert.ok(d.nowReplaced.some((l) => l.text.includes('15%')), 'the old decision is reported as now replaced');
+  assert.ok(!d.removed.some((l) => l.text.includes('15%')));
+});
+
+test('snapshots from an older format are ignored instead of producing a false diff', () => {
+  const old = { at: '2026-12-01T00:00:00Z', lines: [{ section: 'decisions', key: 'decisions|C1.1', text: '""Old.""' }] };
+  assert.equal(diffSnapshots(old, snapshotOf(buildIssueBrief(issueBundle))), null);
+});
+
+test('linked citations round trip: agents get clickable links and drafts with links still verify', () => {
+  const brief = buildIssueBrief(issueBundle);
+  const md = toMarkdown(brief);
+  const linked = linkCitations(md, brief.cards);
+  assert.match(linked, /\[\[C\d+\.\d+\]\]\(https:\/\/demo\.atlassian\.net\//);
+  assert.deepEqual(citationsIn(unlinkCitations(linked)), citationsIn(md));
+  const v = verifyDraft(linked, brief.cards);
+  assert.equal(v.passed, true);
+  assert.equal(v.coverage, 100);
+  assert.ok(draftToStorage(linked, brief.cards).includes('<sup>'));
 });

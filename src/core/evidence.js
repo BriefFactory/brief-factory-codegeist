@@ -13,6 +13,23 @@ import { adfToBlocks, splitSentences, humanDate, truncate } from './text.js';
  */
 export const CARD_TOKEN_RE = /^(?:F-[a-z]+|D\d+|C\d+\.\d+|H\d+|L\d+|P\d+\.\d+|J-[A-Z][A-Z0-9]*-\d+)$/;
 
+/** Turn linked citations, [[C1.2]](https://...) or [C1.2](https://...), back into plain [C1.2]. */
+export function unlinkCitations(text) {
+  return String(text || '')
+    .replace(/\[(\[[^\[\]\s]+\])\]\(\s*https?:\/\/[^)\s]*\)/g, '$1')
+    .replace(/\[([A-Z][A-Za-z0-9.\-]*(?:\s*,\s*[A-Z][A-Za-z0-9.\-]*)*)\]\(\s*https?:\/\/[^)\s]*\)/g, '[$1]');
+}
+
+/** Make every plain [id] citation that matches a card a clickable link, for agents that render markdown. */
+export function linkCitations(text, cards) {
+  const byId = indexCards(cards);
+  return String(text || '').replace(/\[([^\[\]]{1,120})\](?!\()/g, (m, inner) => {
+    const parts = inner.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
+    if (!parts.length || !parts.every((x) => CARD_TOKEN_RE.test(x) && byId.has(x))) return m;
+    return parts.map((id) => `[[${id}]](${byId.get(id).url})`).join(' ');
+  });
+}
+
 /** Return the citation ids in a sentence. Accepts [C1.2], [C1.2, D3] and [C1.2][D3]. */
 export function citationsIn(sentence) {
   const ids = [];

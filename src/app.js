@@ -38,7 +38,8 @@ export async function getBrief(atl, subject, { store, userId } = {}) {
     const prev = await store.get(key);
     const snap = snapshotOf(brief);
     changes = diffSnapshots(prev, snap);
-    if (!prev || changes.added.length || changes.removed.length) await store.set(key, snap);
+    const moved = changes ? changes.nowReplaced.length : 0;
+    if (!changes || changes.added.length || changes.removed.length || moved) await store.set(key, snap);
   }
   return { brief, markdown: toMarkdown(brief), changes };
 }
@@ -65,7 +66,7 @@ export async function publish(atl, subject, { draft, target = 'confluence', spac
   if (target === 'comment') {
     if (subject.type !== 'issue') throw new UserError('Comments can only be posted on Jira issues.');
     const c = await atl.addComment(subject.key, draftToAdf(markdown, brief.cards, { note }));
-    return { published: true, target, url: c.url, verification: v };
+    return { published: true, target, title: 'Jira comment', url: c.url, verification: v };
   }
   let space = spaceId ? String(spaceId).trim() : null;
   if (space && !/^\d+$/.test(space)) {
@@ -80,7 +81,7 @@ export async function publish(atl, subject, { draft, target = 'confluence', spac
   const pageTitle = (title || `Sourced brief: ${brief.subject.title} (${humanDate(brief.generatedAt)})`).slice(0, 250);
   const page = await atl.createPage({ spaceId: space, title: pageTitle, storage: draftToStorage(markdown, brief.cards, { title: brief.subject.title, subjectUrl: brief.subject.url, note }) });
   if (subject.type === 'issue') await atl.linkPageToIssue(subject.key, page);
-  return { published: true, target: 'confluence', url: page.url, verification: v };
+  return { published: true, target: 'confluence', title: page.title, url: page.url, verification: v };
 }
 
 /** Compact evidence list for agents. */

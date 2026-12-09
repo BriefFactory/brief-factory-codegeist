@@ -1,6 +1,7 @@
 // Forge entry points: the UI resolver, and the Rovo actions that the agent and the MCP server expose.
 import Resolver from '@forge/resolver';
 import { atlassianFor, siteUrl, store } from './forge.js';
+import { linkCitations } from './core/evidence.js';
 import { getBrief, verify, publish, resolveSubject, evidenceView, UserError } from './app.js';
 import { listProjects, seedDemo } from './services/seed.js';
 
@@ -93,17 +94,20 @@ const action = (fn) => async (payload, context) => {
   }
 };
 
+const decisionLines = (brief, key) => (brief.sections.find((x) => x.key === key)?.lines || []).map((l) => linkCitations(`${l.text} [${l.cites.join(', ')}]`, brief.cards));
+
 export const getSourcedBrief = action(async (payload, context) => {
   const { atl, subject, userId } = await actionSetup(payload, context);
   const { brief, markdown, changes } = await getBrief(atl, subject, { store, userId });
   return {
     subject: brief.subject,
     flags: brief.flags,
-    brief: markdown,
-    currentDecisions: brief.sections.find((x) => x.key === 'decisions')?.lines.map((l) => l.text) || [],
-    replacedDecisions: brief.sections.find((x) => x.key === 'replaced')?.lines.map((l) => l.text) || [],
-    changesSinceLastBrief: changes ? { since: changes.since, added: changes.added.map((l) => l.text), removed: changes.removed.map((l) => l.text) } : null,
-    instructions: 'Keep every [id] citation when you rewrite this. State only currentDecisions as the current position. Anything in replacedDecisions is no longer current: if you mention it, say it was replaced and cite the replacement. Run verify-sourced-draft on your rewrite before showing or publishing it.',
+    brief: linkCitations(markdown, brief.cards),
+    currentDecisions: decisionLines(brief, 'decisions'),
+    replacedDecisions: decisionLines(brief, 'replaced'),
+    changesSinceLastBrief: changes ? { since: changes.since, added: changes.added.map((l) => l.text), removed: changes.removed.map((l) => l.text), nowReplaced: (changes.nowReplaced || []).map((l) => l.text) } : null,
+    sources: brief.sources.map((s) => ({ id: s.id, label: s.label, url: s.url })),
+    instructions: 'Cite with the markdown links exactly as they appear, like [[C123.1]](url), so every citation is clickable; never write a bare id. Keep every citation when you rewrite this. State only currentDecisions as the current position. Anything in replacedDecisions is no longer current: if you mention it, say it was replaced and cite the replacement. Run verify-sourced-draft on your rewrite before showing or publishing it.',
   };
 });
 
@@ -134,6 +138,7 @@ export const publishSourcedBrief = action(async (payload, context) => {
   return {
     published: res.published,
     url: res.url || null,
+    title: res.title || null,
     message: res.message || (res.published ? `Published. ${res.verification.verified} of ${res.verification.claimCount} claims verified.` : undefined),
     problems: res.published ? [] : res.verification.results.filter((r) => r.status !== 'verified').map((r) => ({ sentence: r.sentence, status: r.status, reason: r.reasons[0] })),
   };

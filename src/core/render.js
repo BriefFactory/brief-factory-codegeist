@@ -1,5 +1,5 @@
 // Turn a verified markdown draft into Confluence storage format and Jira ADF, with numbered footnotes.
-import { citationsIn, stripCitations, indexCards } from './evidence.js';
+import { citationsIn, stripCitations, indexCards, unlinkCitations } from './evidence.js';
 import { escapeXml, humanDate } from './text.js';
 
 function inlineXml(text) {
@@ -20,7 +20,7 @@ export function draftToStorage(markdown, cards, { title, subjectUrl, note } = {}
   if (note) out.push(`<ac:structured-macro ac:name="info"><ac:rich-text-body><p>${escapeXml(note)}</p></ac:rich-text-body></ac:structured-macro>`);
   let list = false;
   let skip = false;
-  for (const raw of String(markdown || '').split(/\r?\n/)) {
+  for (const raw of unlinkCitations(markdown).split(/\r?\n/)) {
     const line = raw.trim();
     const h = /^(#{1,6})\s+(.*)$/.exec(line);
     if (h && /^sources\b/i.test(h[2])) { skip = true; continue; }
@@ -57,7 +57,7 @@ export function draftToAdf(markdown, cards, { note } = {}) {
   if (note) content.push({ type: 'paragraph', content: [text(note)] });
   let list = null;
   let skip = false;
-  for (const raw of String(markdown || '').split(/\r?\n/)) {
+  for (const raw of unlinkCitations(markdown).split(/\r?\n/)) {
     const line = raw.trim();
     const h = /^(#{1,6})\s+(.*)$/.exec(line);
     if (h && /^sources\b/i.test(h[2])) { skip = true; continue; }

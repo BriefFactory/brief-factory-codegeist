@@ -108,6 +108,7 @@ test('publishing into a space that already has a page with that title adds a tim
   const atl = makeAtlassian(site.client);
   const r = await publish(atl, { type: 'issue', key: 'MKT-42' }, { spaceId: 'MKT', title });
   assert.equal(r.published, true);
+  assert.equal(r.title, site.created.pages[0].title, 'the result carries the real page title for the link text');
   assert.match(site.created.pages[0].title, /^Sourced brief: Launch EU pricing page \(Dec 10, 2026\) at \d\d:\d\d UTC$/);
   const again = await publish(atl, { type: 'issue', key: 'MKT-42' }, { spaceId: 'MKT', title });
   assert.equal(again.published, true);

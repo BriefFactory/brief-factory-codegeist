@@ -1,6 +1,6 @@
 // The cite-or-drop verifier. Any draft (written by a person, Rovo or an outside agent) is checked
 // sentence by sentence against freshly fetched evidence. The agent cannot supply its own sources.
-import { citationsIn, stripCitations, indexCards } from './evidence.js';
+import { citationsIn, stripCitations, indexCards, unlinkCitations } from './evidence.js';
 import { normalize, extractNumbers, contentWords, splitSentences, humanDate } from './text.js';
 
 // Quote matching ignores the difference between double and single quotation marks.
@@ -27,7 +27,7 @@ function numberSet(text) {
 export function draftClaims(markdown) {
   const claims = [];
   let inSources = false;
-  for (const raw of String(markdown || '').split(/\r?\n/)) {
+  for (const raw of unlinkCitations(markdown).split(/\r?\n/)) {
     const line = raw.trim();
     if (!line) continue;
     if (/^#{1,6}\s/.test(line)) { inSources = /^#{1,6}\s*sources\b/i.test(line); continue; }

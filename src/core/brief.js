@@ -291,19 +291,29 @@ export function toStorage(brief, { verifiedNote } = {}) {
   return parts.join('');
 }
 
+const SNAPSHOT_VERSION = 2;
+const sameLine = (text) => String(text || '').replace(/^No longer current:\s*/i, '').replace(/["'\u2018\u2019\u201C\u201D]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+
 /** A compact snapshot used to tell people what changed since the last brief. */
 export function snapshotOf(brief) {
   return {
+    v: SNAPSHOT_VERSION,
     at: brief.generatedAt,
-    lines: brief.sections.flatMap((sec) => sec.lines.map((l) => ({ section: sec.key, key: `${sec.key}|${l.cites.join(',')}`, text: l.text }))),
+    lines: brief.sections.flatMap((sec) => sec.lines.map((l) => ({ section: sec.key, key: sameLine(l.text), text: l.text }))),
   };
 }
 
+/**
+ * What changed since the previous brief. A line is matched by its wording, not by where it sits, so a
+ * decision that is still current is never reported as gone, and one that moved to "replaced" says so.
+ * Snapshots from an older format are ignored.
+ */
 export function diffSnapshots(prev, curr) {
-  if (!prev) return null;
+  if (!prev || prev.v !== SNAPSHOT_VERSION) return null;
   const before = new Map(prev.lines.map((l) => [l.key, l]));
   const after = new Map(curr.lines.map((l) => [l.key, l]));
   const added = curr.lines.filter((l) => !before.has(l.key));
   const removed = prev.lines.filter((l) => !after.has(l.key));
-  return { since: prev.at, added, removed };
+  const nowReplaced = curr.lines.filter((l) => before.has(l.key) && l.section === 'replaced' && before.get(l.key).section !== 'replaced');
+  return { since: prev.at, added, removed, nowReplaced };
 }
