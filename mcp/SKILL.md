@@ -18,6 +18,8 @@ A site admin must first turn on the Brief Factory tools in Atlassian Administrat
 
 Never state a fact about a Jira issue or Confluence page unless you can cite it. Write the source id in square brackets after each claim, for example `Annual plans get a 20% discount [C10003.1].`
 
+Decisions that a later decision replaced come back under "Replaced decisions (no longer current)" and in `replacedDecisions`. Never state those as current; say they were replaced and cite what replaced them.
+
 ## Tools
 
 | Tool | Use it to |

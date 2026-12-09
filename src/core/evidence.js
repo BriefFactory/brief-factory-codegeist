@@ -170,3 +170,12 @@ export function findIssueKeys(blocks) {
 export function indexCards(cards) {
   return new Map(cards.map((c) => [c.id, c]));
 }
+
+export const OWN_BRIEF_MARKER = 'Sourced brief published with Brief Factory';
+
+/** True for pages this app published itself. They must never be used as evidence for a new brief. */
+export function isOwnBrief(page) {
+  if (!page) return false;
+  if (/^Sourced brief:/i.test(page.title || '')) return true;
+  return (page.blocks || []).slice(0, 3).some((b) => String(b.text || '').startsWith(OWN_BRIEF_MARKER));
+}

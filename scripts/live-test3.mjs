@@ -1,0 +1,22 @@
+import { makeAtlassian } from '../src/services/atlassian.js';
+import { getBrief, publish } from '../src/app.js';
+import { toMarkdown } from '../src/core/brief.js';
+import { verifyDraft } from '../src/core/verify.js';
+const site = `https://${process.argv[2]}`; const KEY = process.argv[3]; const SPACE = process.argv[4];
+const auth = 'Basic ' + Buffer.from(`${process.env.FORGE_EMAIL}:${process.env.FORGE_API_TOKEN}`).toString('base64');
+const route = (s, ...v) => s.reduce((a, x, i) => a + x + (i < v.length ? encodeURIComponent(v[i]) : ''), '');
+const call = async (path, init = {}) => fetch(site + path, { ...init, headers: { Authorization: auth, ...(init.headers || {}) } });
+const me = await (await call('/rest/api/3/myself')).json();
+const atl = makeAtlassian({ route, site, accountId: me.accountId, context: 'jira', jira: { user: call, app: call }, confluence: { user: call, app: call } });
+const { brief, markdown } = await getBrief(atl, { type: 'issue', key: KEY });
+console.log('evidence cards', brief.cardCount, 'page cards from:', [...new Set(brief.cards.filter((c) => c.meta.pageId).map((c) => c.label))]);
+console.log('double quotes present:', markdown.includes('""'));
+console.log(markdown.split('\n').filter((l) => /^## |No longer current|^- "/.test(l)).slice(0, 14).join('\n'));
+const edited = markdown.replace('plans get a 20% discount', 'plans get a 25% discount');
+const v = verifyDraft(edited, brief.cards);
+console.log('edited draft:', v.results.filter((r) => r.status !== 'verified').map((r) => [r.status, r.reasons[0]]));
+console.log('clean draft:', verifyDraft(markdown, brief.cards).coverage + '%');
+const title = 'Sourced brief: live duplicate test ' + KEY;
+const urls = [];
+for (let i = 0; i < Number(process.argv[5] ?? 3); i++) { const r = await publish(atl, { type: 'issue', key: KEY }, { spaceId: SPACE, title }); urls.push(r.url); }
+console.log('three publishes, same title:', urls);

@@ -1,15 +1,31 @@
 // Product API adapters. Everything is injected (requesters and the route tag), so the same code runs
 // inside Forge and inside the offline tests with a fake Atlassian site.
 import { adfToBlocks, storageToBlocks } from '../core/text.js';
-import { findIssueKeys } from '../core/evidence.js';
+import { findIssueKeys, isOwnBrief } from '../core/evidence.js';
 
 const ISSUE_FIELDS = 'summary,status,assignee,reporter,priority,duedate,created,updated,description,issuelinks,comment';
 const MAX_PAGES = 3;
 
+/** Pull the product's own explanation out of an error response. */
+async function reason(res) {
+  if (res.__why !== undefined) return res.__why;
+  try {
+    const body = await res.json();
+    const e = body?.errors?.[0];
+    const msg = (typeof e === 'string' ? e : e?.title || e?.message || e?.detail) || body?.message || (body?.errorMessages || [])[0];
+    res.__why = msg ? String(msg).slice(0, 300) : '';
+  } catch {
+    res.__why = '';
+  }
+  return res.__why;
+}
+
 async function json(res, what) {
   if (!res.ok) {
-    const err = new Error(`${what} failed with status ${res.status}`);
+    const why = await reason(res);
+    const err = new Error(`${what} failed with status ${res.status}${why ? `: ${why}` : ''}`);
     err.status = res.status;
+    err.reason = why;
     throw err;
   }
   return res.status === 204 ? null : res.json();
@@ -97,6 +113,7 @@ export function makeAtlassian(client) {
       const res = await client.jira.user(route`/rest/api/3/issue/${key}/remotelink`, { headers: { Accept: 'application/json' } });
       if (res.ok) {
         for (const rl of await res.json()) {
+          if (String(rl.globalId || '').startsWith('brief-factory-')) continue; // our own published briefs
           const url = rl.object?.url || '';
           const m = /pageId=(\d+)/.exec(url) || /\/pages\/(\d+)/.exec(url);
           if (m) ids.push(m[1]);
@@ -104,7 +121,7 @@ export function makeAtlassian(client) {
       }
     } catch { /* remote links are optional */ }
     try {
-      const cql = `type = page AND text ~ "${key}" ORDER BY lastmodified DESC`;
+      const cql = `type = page AND text ~ "${key}" AND title !~ "Sourced brief" ORDER BY lastmodified DESC`;
       const res = await confluence(route`/wiki/rest/api/search?cql=${cql}&limit=${MAX_PAGES}`, { headers: { Accept: 'application/json' } }, { appAllowed: true }); // ids only; each page is permission-checked before it is read
       if (res.ok) for (const r of (await res.json()).results || []) if (r.content?.id) ids.push(String(r.content.id));
     } catch { /* Confluence may not be connected */ }
@@ -119,7 +136,7 @@ export function makeAtlassian(client) {
       for (const id of await relatedPageIds(key)) {
         try {
           const p = await getPage(id, { checkAccess: true });
-          if (p) pages.push(p);
+          if (p && !isOwnBrief(p)) pages.push(p);
         } catch { /* skip pages we cannot read */ }
       }
     }
@@ -173,11 +190,21 @@ export function makeAtlassian(client) {
       if (!sp) throw Object.assign(new Error('You cannot publish to that space'), { status: 403 });
       appAllowed = true;
     }
-    const res = await confluence(route`/wiki/api/v2/pages`, {
+    const attempt = async (t) => confluence(route`/wiki/api/v2/pages`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ spaceId, status: 'current', title, parentId: parentId || undefined, body: { representation: 'storage', value: storage } }),
+      body: JSON.stringify({ spaceId, status: 'current', title: t, parentId: parentId || undefined, body: { representation: 'storage', value: storage } }),
     }, { appAllowed });
+    // Confluence rejects a second page with the same title in a space (HTTP 400). Add the time, then a counter.
+    const stamp = new Date().toISOString().slice(11, 16) + ' UTC';
+    const candidates = [title, `${title} at ${stamp}`, ...[2, 3, 4].map((n) => `${title} at ${stamp} (${n})`)];
+    let res = null;
+    for (const t of candidates) {
+      res = await attempt(t);
+      if (res.ok) break;
+      const why = await reason(res);
+      if (!(res.status === 400 && /already exists|same title/i.test(why))) break;
+    }
     const page = await json(res, 'Creating the page');
     return { id: String(page.id), title: page.title, url: `${client.site}/wiki${page._links?.webui || ''}` };
   }

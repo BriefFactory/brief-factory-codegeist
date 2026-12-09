@@ -3,6 +3,10 @@
 import { citationsIn, stripCitations, indexCards } from './evidence.js';
 import { normalize, extractNumbers, contentWords, splitSentences, humanDate } from './text.js';
 
+// Quote matching ignores the difference between double and single quotation marks.
+const fold = (s) => normalize(s).replace(/"/g, "'");
+const maskNumbers = (s) => fold(s).replace(/\d[\d,]*(?:\.\d+)?/g, '#');
+
 const QUOTE_RE = /["\u201C]([^"\u201D]{4,400})["\u201D]/g;
 
 function supportText(card) {
@@ -72,11 +76,19 @@ export function verifySentence(sentence, byId) {
   const corpusNorm = normalize(corpus);
   const plain = stripCitations(sentence);
 
-  for (const m of plain.matchAll(QUOTE_RE)) {
-    const q = normalize(m[1]).replace(/\u2026$/, '').replace(/\.\.\.$/, '');
-    if (!corpusNorm.includes(q)) {
-      return { sentence, status: 'quote-mismatch', reasons: [`The quote "${m[1]}" does not appear word for word in ${cites.join(', ')}.`], cites };
+  const corpusFold = fold(corpus);
+  const corpusMasked = maskNumbers(corpus);
+  const quotes = [...plain.matchAll(QUOTE_RE)].map((m) => m[1]);
+  for (const raw of quotes) {
+    const qn = fold(raw).replace(/\u2026$/, '').replace(/\.\.\.$/, '');
+    if (corpusFold.includes(qn)) continue;
+    // Same words, different number: report the number, not a vague missing quote.
+    const have = numberSet(corpus);
+    if (corpusMasked.includes(maskNumbers(raw).replace(/\u2026$/, '').replace(/\.\.\.$/, ''))) {
+      const bad = [...new Set(extractNumbers(raw))].filter((n) => !have.has(n));
+      if (bad.length) return { sentence, status: 'number-mismatch', reasons: [`${bad.join(', ')} ${bad.length === 1 ? 'is' : 'are'} not in the cited source${cites.length > 1 ? 's' : ''}. The rest of the quote matches.`], cites };
     }
+    return { sentence, status: 'quote-mismatch', reasons: [`The quote "${raw}" does not appear word for word in ${cites.join(', ')}.`], cites };
   }
 
   const have = numberSet(corpus);
@@ -85,6 +97,10 @@ export function verifySentence(sentence, byId) {
     return { sentence, status: 'number-mismatch', reasons: [`${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} not in the cited source${cites.length > 1 ? 's' : ''}.`], cites };
   }
 
+  // A sentence that is mostly a verified quote is framing around evidence, so the framing words are not held to the source.
+  const quoted = contentWords(quotes.join(' ')).length;
+  const allWords = contentWords(plain).length;
+  if (quotes.length && allWords && quoted / allWords >= 0.5) return { sentence, status: 'verified', reasons: [], cites };
   const words = contentWords(plain.replace(QUOTE_RE, ' '));
   const corpusWords = new Set(contentWords(corpus));
   const overlap = words.length ? words.filter((w) => corpusWords.has(w) || [...corpusWords].some((c) => c.length > 4 && (c.startsWith(w.slice(0, 5)) || w.startsWith(c.slice(0, 5))))).length / words.length : 1;

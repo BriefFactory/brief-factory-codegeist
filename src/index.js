@@ -11,10 +11,12 @@ function productOf(ctx) {
 
 function errorMessage(e) {
   if (e instanceof UserError) return e.message;
-  if (e.status === 404) return 'That item was not found, or you do not have access to it.';
-  if (e.status === 403 || e.status === 401) return 'You do not have permission to do that.';
   console.error(e);
-  return 'Something went wrong. Please try again.';
+  if (e.status === 404) return 'That item was not found, or you do not have access to it.';
+  if (e.status === 403 || e.status === 401) return `You do not have permission to do that.${e.reason ? ` (${e.reason})` : ''}`;
+  if (e.status === 400 && e.reason) return `Atlassian rejected the request: ${e.reason}`;
+  if (e.status && e.reason) return `Atlassian returned an error (${e.status}): ${e.reason}`;
+  return `Something went wrong: ${String(e.message || e).slice(0, 200)}`;
 }
 
 // ---------- UI resolver ----------
@@ -98,8 +100,10 @@ export const getSourcedBrief = action(async (payload, context) => {
     subject: brief.subject,
     flags: brief.flags,
     brief: markdown,
+    currentDecisions: brief.sections.find((x) => x.key === 'decisions')?.lines.map((l) => l.text) || [],
+    replacedDecisions: brief.sections.find((x) => x.key === 'replaced')?.lines.map((l) => l.text) || [],
     changesSinceLastBrief: changes ? { since: changes.since, added: changes.added.map((l) => l.text), removed: changes.removed.map((l) => l.text) } : null,
-    instructions: 'Keep every [id] citation when you rewrite this. Run verify-sourced-draft on your rewrite before showing or publishing it.',
+    instructions: 'Keep every [id] citation when you rewrite this. State only currentDecisions as the current position. Anything in replacedDecisions is no longer current: if you mention it, say it was replaced and cite the replacement. Run verify-sourced-draft on your rewrite before showing or publishing it.',
   };
 });
 

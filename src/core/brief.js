@@ -9,11 +9,12 @@ export const RISK_RE = /\b(block(?:ed|er|ing)?|risk|concern(?:ed)?|waiting (?:on
 export const ACTION_RE = /\b(next step|action item|todo|to do|i'll|i will|we'll|we need to|please|follow up|by (?:mon|tue|wed|thu|fri|sat|sun|eod|end of)\w*|owner:)\b/i;
 export const DONE_WORDS_RE = /\b(done|complete(?:d)?|shipped|live|released|finished|resolved|closed)\b/i;
 
-const SECTION_ORDER = ['snapshot', 'drift', 'goal', 'decisions', 'blockers', 'questions', 'next', 'changes', 'pages'];
+const SECTION_ORDER = ['snapshot', 'drift', 'goal', 'decisions', 'replaced', 'blockers', 'questions', 'next', 'changes', 'pages'];
 export const SECTION_TITLES = {
   snapshot: 'Snapshot',
   goal: 'Goal',
-  decisions: 'What is decided',
+  decisions: 'What is decided (current)',
+  replaced: 'Replaced decisions (no longer current)',
   blockers: 'Blockers and risks',
   questions: 'Open questions',
   next: 'Next steps',
@@ -29,8 +30,16 @@ function who(card) {
   return bits.length ? ` (${bits.join(', ')})` : '';
 }
 
+/** Wrap text in one pair of quotation marks. Strips a wrapping pair already there, and turns inner double quotes into single quotes. */
+export function q(text, n = 240) {
+  let t = String(text || '').trim();
+  while (/^["\u201C].*["\u201D]$/s.test(t) && t.length > 2) t = t.slice(1, -1).trim();
+  t = t.replace(/["\u201C\u201D]/g, "'");
+  return `"${truncate(t, n)}"`;
+}
+
 function quoteLine(card, flags = []) {
-  return { text: `"${truncate(card.text, 240)}"${who(card)}`, cites: [card.id], flags };
+  return { text: `${q(card.text)}${who(card)}`, cites: [card.id], flags };
 }
 
 function similar(a, b) {
@@ -83,7 +92,8 @@ export function openQuestions(cards) {
     const reply = comments.find((c) => c.at > q.at && c.author !== q.author && c.meta.commentId !== q.meta.commentId);
     out.push({ card: q, answeredBy: reply || null });
   }
-  for (const d of cards.filter((c) => (c.kind === 'description' || c.kind === 'page') && /\?\s*$/.test(c.text))) {
+  // Questions on linked pages belong to those pages, so only the item's own description counts here.
+  for (const d of cards.filter((c) => c.kind === 'description' && /\?\s*$/.test(c.text))) {
     out.push({ card: d, answeredBy: null });
   }
   return out;
@@ -121,17 +131,16 @@ export function buildIssueBrief(bundle) {
   // Decisions from decision blocks and decision language, newest first.
   const decisionCards = withDecisionContext(cards);
   const replaced = supersession(decisionCards);
-  s.decisions = decisionCards
-    .sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))
-    .map((c) => {
-      const line = quoteLine(c);
-      if (replaced.has(c.id)) {
-        line.flags.push('superseded');
-        line.text += ` Replaced by a later decision.`;
-        line.cites.push(replaced.get(c.id));
-      }
-      return line;
-    });
+  const ordered = [...decisionCards].sort((x, y) => String(y.at || '').localeCompare(String(x.at || '')));
+  for (const c of ordered) {
+    const line = quoteLine(c);
+    if (replaced.has(c.id)) {
+      line.text = `No longer current: ${line.text}`;
+      line.flags.push('superseded');
+      line.cites.push(replaced.get(c.id));
+      s.replaced.push(line);
+    } else s.decisions.push(line);
+  }
 
   // Blockers and risks.
   for (const l of cards.filter((c) => c.kind === 'link')) {
@@ -184,25 +193,29 @@ export function buildPageBrief({ page, referencedIssues = [], site = '', now = n
   const age = daysBetween(page.lastUpdated, now);
   if (first) {
     if (age > 90) first.support = `${first.support || ''} last updated ${age} days ago`;
-    s.snapshot.push({ text: `"${page.title}" was last updated ${humanDate(page.lastUpdated)}${page.lastUpdatedBy ? ` by ${page.lastUpdatedBy}` : ''}.`, cites: [first.id], flags: age > 90 ? ['stale-page'] : [] });
+    s.snapshot.push({ text: `${q(page.title)} was last updated ${humanDate(page.lastUpdated)}${page.lastUpdatedBy ? ` by ${page.lastUpdatedBy}` : ''}.`, cites: [first.id], flags: age > 90 ? ['stale-page'] : [] });
   }
   s.goal = cards.filter((c) => c.kind === 'page' && !/\?\s*$/.test(c.text)).slice(0, 2).map((c) => ({ text: c.text, cites: [c.id], flags: [] }));
 
   const decisionCards = cards.filter((c) => c.kind === 'decision' || (c.kind === 'page' && DECISION_RE.test(c.text) && !/\?\s*$/.test(c.text)));
   const replaced = supersession(decisionCards);
-  s.decisions = decisionCards.map((c) => {
-    const line = { text: `"${truncate(c.text, 240)}"`, cites: [c.id], flags: [] };
-    if (replaced.has(c.id)) { line.flags.push('superseded'); line.text += ' Replaced by a later decision on this page.'; line.cites.push(replaced.get(c.id)); }
-    return line;
-  });
-  for (const c of cards.filter((x) => x.kind === 'page' && RISK_RE.test(x.text) && !decisionCards.includes(x))) s.blockers.push({ text: `"${truncate(c.text, 240)}"`, cites: [c.id], flags: ['risk'] });
+  for (const c of decisionCards) {
+    const line = { text: q(c.text), cites: [c.id], flags: [] };
+    if (replaced.has(c.id)) {
+      line.text = `No longer current: ${line.text}`;
+      line.flags.push('superseded');
+      line.cites.push(replaced.get(c.id));
+      s.replaced.push(line);
+    } else s.decisions.push(line);
+  }
+  for (const c of cards.filter((x) => x.kind === 'page' && RISK_RE.test(x.text) && !decisionCards.includes(x))) s.blockers.push({ text: q(c.text), cites: [c.id], flags: ['risk'] });
   for (const c of cards.filter((x) => x.kind === 'task' && x.meta.state !== 'DONE')) {
     const late = c.meta.due ? daysBetween(c.meta.due, now.slice(0, 10)) : null;
     const flags = late > 0 ? ['overdue'] : [];
     if (flags.length) c.support = `overdue by ${late} days as of ${humanDate(now)}`;
     s.next.push({ text: `${truncate(c.text, 200)}${c.meta.assignee ? '' : ' (no owner)'}${flags.length ? `, overdue by ${late} day${late === 1 ? '' : 's'}` : ''}.`, cites: [c.id], flags: c.meta.assignee ? flags : [...flags, 'no-owner'] });
   }
-  for (const c of cards.filter((x) => x.kind === 'page' && /\?\s*$/.test(x.text))) s.questions.push({ text: `"${truncate(c.text, 240)}"`, cites: [c.id], flags: ['unanswered'] });
+  for (const c of cards.filter((x) => x.kind === 'page' && /\?\s*$/.test(x.text))) s.questions.push({ text: q(c.text), cites: [c.id], flags: ['unanswered'] });
 
   // Drift: the page claims work is done while Jira says otherwise, or the reverse.
   const jiraById = new Map(cards.filter((c) => c.kind === 'jira').map((c) => [c.meta.key, c]));

@@ -93,3 +93,33 @@ test('in Confluence a user who cannot read a page gets nothing, the app does not
   await assert.rejects(() => getBrief(atl, { type: 'page', id: '888' }));
   assert.ok(!site.calls.some(([who, , path]) => who === 'confluence-app' && path.includes('/pages/888')));
 });
+
+test('the app never reads its own published briefs back in as evidence', async () => {
+  const site = fakeSite();
+  const atl = makeAtlassian(site.client);
+  const { brief } = await getBrief(atl, { type: 'issue', key: 'MKT-42' });
+  assert.ok(!brief.cards.some((c) => c.meta.pageId === '555'));
+  assert.ok(!brief.cards.some((c) => /Sourced brief/.test(c.label)));
+});
+
+test('publishing into a space that already has a page with that title adds a time suffix', async () => {
+  const title = 'Sourced brief: Launch EU pricing page (Dec 10, 2026)';
+  const site = fakeSite({ existingTitles: [title] });
+  const atl = makeAtlassian(site.client);
+  const r = await publish(atl, { type: 'issue', key: 'MKT-42' }, { spaceId: 'MKT', title });
+  assert.equal(r.published, true);
+  assert.match(site.created.pages[0].title, /^Sourced brief: Launch EU pricing page \(Dec 10, 2026\) at \d\d:\d\d UTC$/);
+  const again = await publish(atl, { type: 'issue', key: 'MKT-42' }, { spaceId: 'MKT', title });
+  assert.equal(again.published, true);
+  assert.equal(site.created.pages.length, 2);
+});
+
+test('a failed write surfaces the product reason', async () => {
+  const site = fakeSite();
+  const orig = site.client.confluence.app;
+  site.client.confluence.app = async (path, init) => (String(path).includes('/wiki/api/v2/pages') && init?.method === 'POST'
+    ? { ok: false, status: 400, json: async () => ({ errors: [{ title: 'Body is too large' }] }) }
+    : orig(path, init));
+  const atl = makeAtlassian(site.client);
+  await assert.rejects(() => publish(atl, { type: 'issue', key: 'MKT-42' }, { spaceId: 'MKT' }), (e) => e.status === 400 && e.reason === 'Body is too large' && /Body is too large/.test(e.message));
+});

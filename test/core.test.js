@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { issueBundle, pageInput } from './fixtures/issue.js';
 import { buildIssueBrief, buildPageBrief, toMarkdown, toStorage, snapshotOf, diffSnapshots } from '../src/core/brief.js';
 import { verifyDraft, verifySentence, draftClaims } from '../src/core/verify.js';
-import { issueEvidence, citationsIn, stripCitations, findIssueKeys, indexCards } from '../src/core/evidence.js';
+import { issueEvidence, citationsIn, stripCitations, findIssueKeys, indexCards, isOwnBrief } from '../src/core/evidence.js';
 import { adfToBlocks, splitSentences, extractNumbers, normalize } from '../src/core/text.js';
 
 const section = (brief, key) => brief.sections.find((s) => s.key === key);
@@ -46,10 +46,13 @@ test('evidence ids are typed and stable', () => {
 test('issue brief finds decisions, marks the superseded one, and flags blockers and questions', () => {
   const brief = buildIssueBrief(issueBundle);
   const decisions = section(brief, 'decisions').lines;
-  const fifteen = decisions.find((l) => l.text.includes('15% discount'));
   const twenty = decisions.find((l) => l.text.includes('20% discount'));
   assert.ok(twenty && !twenty.flags.includes('superseded'));
+  assert.ok(!decisions.some((l) => l.text.includes('15% discount')), 'a replaced decision is never listed as current');
+  const replacedLines = section(brief, 'replaced').lines;
+  const fifteen = replacedLines.find((l) => l.text.includes('15% discount'));
   assert.ok(fifteen.flags.includes('superseded'), 'the 15% decision is replaced by the 20% one');
+  assert.ok(fifteen.text.startsWith('No longer current:'));
 
   const blockers = section(brief, 'blockers').lines;
   assert.ok(blockers.some((l) => l.text.startsWith('Blocked by LEGAL-7')));
@@ -150,4 +153,39 @@ test('an unassigned issue still produces a fully verified brief, and short uncit
   assert.equal(v.coverage, 100, JSON.stringify(v.results.filter((r) => r.status !== 'verified')));
   assert.ok(section(brief, 'blockers').lines.some((l) => l.flags.includes('no-owner')));
   assert.equal(verifySentence('The launch is on track.', indexCards(brief.cards)).status, 'unsupported');
+});
+
+test('a number changed inside an otherwise matching quote is reported as a number mismatch', () => {
+  const { cards } = buildIssueBrief(issueBundle);
+  const byId = indexCards(cards);
+  const r = verifySentence('"Agreed with finance: annual plans get a 25% discount instead of 15%." (Priya Shah, Dec 2) [C10003.1]', byId);
+  assert.equal(r.status, 'number-mismatch');
+  assert.ok(r.reasons[0].startsWith('25 is not in the cited source'));
+  assert.equal(verifySentence('"Agreed with finance: plans get a free yacht." [C10003.1]', byId).status, 'quote-mismatch');
+});
+
+test('editing the generated brief: 20 to 25 gives Number not in source on that line only', () => {
+  const brief = buildIssueBrief(issueBundle);
+  const md = toMarkdown(brief).replace('plans get a 20% discount', 'plans get a 25% discount');
+  const v = verifyDraft(md, brief.cards);
+  assert.equal(v.passed, false);
+  const bad = v.results.filter((r) => r.status !== 'verified');
+  assert.equal(bad.length, 1);
+  assert.equal(bad[0].status, 'number-mismatch');
+});
+
+test('quoting never doubles quotation marks and keeps verifying', () => {
+  const b = { ...issueBundle, issue: { ...issueBundle.issue, fields: { ...issueBundle.issue.fields, comment: { comments: [
+    { id: '1', author: { displayName: 'Dana Lee' }, created: '2026-12-01T10:00:00.000Z', body: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '"We decided to ship on Friday." She said "go" twice.' }] }] } },
+  ] } } } };
+  const brief = buildIssueBrief(b);
+  const md = toMarkdown(brief);
+  assert.ok(!md.includes('""'), md);
+  assert.equal(verifyDraft(md, brief.cards).coverage, 100);
+});
+
+test('own published briefs are recognised', () => {
+  assert.equal(isOwnBrief({ title: 'Sourced brief: Launch EU pricing page (Dec 9, 2026)', blocks: [] }), true);
+  assert.equal(isOwnBrief({ title: 'Notes', blocks: [{ text: 'Sourced brief published with Brief Factory from X. Every line links to its source.' }] }), true);
+  assert.equal(isOwnBrief({ title: 'Q1 campaign status', blocks: [{ text: 'Hello' }] }), false);
 });
