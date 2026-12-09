@@ -1,0 +1,205 @@
+modules:
+  jira:issuePanel:
+    - key: bf-issue-panel
+      resource: issue-ui
+      resolver:
+        function: ui-resolver
+      render: native
+      title: Sourced brief
+      icon: resource:static-assets;icon.svg
+  jira:globalPage:
+    - key: bf-jira-home
+      resource: global-ui
+      resolver:
+        function: ui-resolver
+      render: native
+      title: Brief Factory
+      icon: resource:static-assets;icon.svg
+  confluence:contentBylineItem:
+    - key: bf-page-byline
+      resource: page-ui
+      resolver:
+        function: ui-resolver
+      render: native
+      title: Sourced brief
+      tooltip: "A brief of this page where every line links to its source"
+      icon: resource:static-assets;icon.svg
+
+  action:
+    - key: get-sourced-brief
+      name: Get sourced brief
+      function: fn-get-brief
+      actionVerb: GET
+      description: "Builds a brief of a Jira issue or Confluence page where every line cites its source id, e.g. [C10003.1]: status, owner, due date, decisions, blockers, open questions, next steps, recent changes. Use for any summary, status or catch-up request."
+      inputs:
+        issueKey:
+          title: Jira issue key
+          type: string
+          required: false
+          description: "The Jira issue key, for example MKT-42. Leave empty to use the issue the user is viewing."
+        pageId:
+          title: Confluence page id
+          type: string
+          required: false
+          description: "The numeric id of a Confluence page. Leave empty to use the page the user is viewing."
+    - key: get-brief-evidence
+      name: Get brief evidence
+      function: fn-get-evidence
+      actionVerb: GET
+      description: "Lists the evidence for a Jira issue or Confluence page (fields, description and comment sentences, history, links, linked page blocks) with citation id, author, date and URL. Use to look up a fact and its id."
+      inputs:
+        issueKey:
+          title: Jira issue key
+          type: string
+          required: false
+          description: "The Jira issue key, for example MKT-42. Leave empty to use the issue the user is viewing."
+        pageId:
+          title: Confluence page id
+          type: string
+          required: false
+          description: "The numeric id of a Confluence page. Leave empty to use the page the user is viewing."
+        query:
+          title: Filter
+          type: string
+          required: false
+          description: "Optional words to filter the evidence, for example discount or legal."
+    - key: verify-sourced-draft
+      name: Verify sourced draft
+      function: fn-verify
+      actionVerb: GET
+      description: "Checks a draft sentence by sentence against freshly read evidence. Flags sentences with no source id, unknown ids, quotes not word for word in the source, numbers not in the source, and weak support. Run before presenting a rewrite."
+      inputs:
+        draft:
+          title: Draft
+          type: string
+          required: true
+          description: "The draft in markdown, with source ids in square brackets after each claim."
+        issueKey:
+          title: Jira issue key
+          type: string
+          required: false
+          description: "The Jira issue the draft is about. Leave empty to use the issue the user is viewing."
+        pageId:
+          title: Confluence page id
+          type: string
+          required: false
+          description: "The Confluence page the draft is about. Leave empty to use the page the user is viewing."
+    - key: publish-sourced-brief
+      name: Publish sourced brief
+      function: fn-publish
+      actionVerb: CREATE
+      description: "Publishes a sourced brief as a Confluence page with footnotes linking every source, or as a Jira comment. Verifies again first and refuses if any claim is unsupported. Only call after the user confirms."
+      inputs:
+        draft:
+          title: Draft
+          type: string
+          required: false
+          description: "The verified draft in markdown. Leave empty to publish the generated brief."
+        target:
+          title: Target
+          type: string
+          required: false
+          description: "confluence (default) for a new page, or comment for a Jira comment."
+        spaceId:
+          title: Confluence space
+          type: string
+          required: false
+          description: "The id or key of the Confluence space for the new page."
+        issueKey:
+          title: Jira issue key
+          type: string
+          required: false
+          description: "The Jira issue to brief. Leave empty to use the issue the user is viewing."
+        pageId:
+          title: Confluence page id
+          type: string
+          required: false
+          description: "The Confluence page to brief. Leave empty to use the page the user is viewing."
+
+  rovo:agent:
+    - key: brief-factory-agent
+      name: Brief Factory
+      description: "Writes briefs of Jira issues and Confluence pages where every claim links to its source, and checks other summaries claim by claim."
+      icon: resource:static-assets;icon.svg
+      prompt: resource:agent-prompt;agent.md
+      conversationStarters:
+        - Brief me on this issue
+        - What changed since my last brief?
+        - Write a stakeholder update I can paste into Slack, with sources
+        - Check this summary before I send it
+      actions:
+        - get-sourced-brief
+        - get-brief-evidence
+        - verify-sourced-draft
+        - publish-sourced-brief
+      skills:
+        - sourced-brief
+
+  rovo:skill:
+    - key: sourced-brief
+      source:
+        dir: skills/sourced-brief
+      dependencies:
+        tools:
+          - get-sourced-brief
+          - get-brief-evidence
+          - verify-sourced-draft
+          - publish-sourced-brief
+
+  rovo:mcp:
+    - key: brief-factory-mcp
+      name: Brief Factory MCP
+      tools:
+        - get-sourced-brief
+        - get-brief-evidence
+        - verify-sourced-draft
+        - publish-sourced-brief
+
+  function:
+    - key: ui-resolver
+      handler: index.handler
+    - key: fn-get-brief
+      handler: index.getSourcedBrief
+    - key: fn-get-evidence
+      handler: index.getEvidence
+    - key: fn-verify
+      handler: index.verifySourcedDraft
+    - key: fn-publish
+      handler: index.publishSourcedBrief
+
+resources:
+  - key: issue-ui
+    path: src/frontend/issue.jsx
+  - key: page-ui
+    path: src/frontend/page.jsx
+  - key: global-ui
+    path: src/frontend/global.jsx
+  - key: static-assets
+    path: static
+  - key: agent-prompt
+    path: prompts
+
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - read:page:confluence
+    - write:page:confluence
+    - read:space:confluence
+    - search:confluence
+    - read:confluence-user
+    - read:confluence-content.permission
+    - storage:app
+
+app:
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false

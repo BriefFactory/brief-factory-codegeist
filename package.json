@@ -1,0 +1,25 @@
+{
+  "name": "brief-factory-sourced-briefs",
+  "version": "1.0.0",
+  "description": "Brief Factory: sourced briefs for Jira and Confluence",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "lint": "forge lint"
+  },
+  "keywords": [],
+  "author": "Brief Factory",
+  "license": "MIT",
+  "devDependencies": {
+    "@forge/cli": "^16.1.0",
+    "esbuild": "^0.28.2"
+  },
+  "dependencies": {
+    "@forge/api": "^8.6.0",
+    "@forge/bridge": "^7.5.0",
+    "@forge/kvs": "^2.1.4",
+    "@forge/react": "^12.6.1",
+    "@forge/resolver": "^2.0.2",
+    "react": "^18.3.1"
+  }
+}
